@@ -3,29 +3,16 @@
 import httpx
 import pytest
 
-from infrastructure.product_repository import ProductRepository
-from interfaces.api import create_app
-from main import app as main_built_app
+from main import build_app
 
 
 @pytest.fixture
-def repository(tmp_path) -> ProductRepository:
-    """建立測試用的商品存儲物件"""
-    return ProductRepository(str(tmp_path / "products.db"))
-
-
-@pytest.fixture
-async def app_client(repository):
-    """建立測試用的 FastAPI 客戶端"""
-    transport = httpx.ASGITransport(app=create_app(repository))
+async def app_client(monkeypatch, tmp_path):
+    """建立測試用的 HTTP client。"""
+    monkeypatch.setenv("DB_PATH", str(tmp_path / "products.db"))
+    transport = httpx.ASGITransport(app=build_app())
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         yield client
-
-
-@pytest.fixture
-def main_app():
-    """建立 main.py 組裝的 FastAPI 實例，供測試使用。"""
-    return main_built_app
 
 
 @pytest.fixture
@@ -89,12 +76,3 @@ async def test_list_products_200_lists_saved(app_client, created_product) -> Non
 
     assert response.status_code == 200
     assert response.json() == [created_product]
-
-
-async def test_main_entrypoint_smoke(main_app) -> None:
-    """情境： main.py 組裝的 FastAPI 實例可正常啟動。"""
-    transport = httpx.ASGITransport(app=main_app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-        response = await client.get("/healthz")
-
-    assert response.status_code == 200
